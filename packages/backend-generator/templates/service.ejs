@@ -3,17 +3,46 @@ import { PrismaService } from '../prisma/prisma.service';
 <% const hasPasswordField = entity.fields.some(f => f.isPassword); %>
 <% if (hasPasswordField) { %>import * as bcrypt from 'bcrypt';<% } %>
 import { <%= entity.name %> } from '@prisma/client';
+<% const resolverImports = Object.values(resolvers).reduce((acc, resolver) => {
+  if (!acc[resolver.importPath]) {
+    acc[resolver.importPath] = [];
+  }
+  acc[resolver.importPath].push(resolver.functionName);
+  return acc;
+}, {}); %>
+<% for (const [importPath, functionNames] of Object.entries(resolverImports)) { %>
+import { <%- functionNames.join(', ') %> } from '<%- importPath %>';
+<% } %>
 
 @Injectable()
 export class <%= entity.name %>Service {
   constructor(private readonly prisma: PrismaService) {}
 
+  private async _addVirtualFields(entity: <%= entity.name %>): Promise<any> {
+    const result: any = { ...entity };
+    <% for (const [fieldName, resolver] of Object.entries(resolvers)) { %>
+    result.<%= fieldName %> = await <%= resolver.functionName %>(entity);
+    <% } %>
+    return result;
+  }
+
   async findAll(): Promise<<%= entity.name %>[]> {
-    return this.prisma.<%= entity.name.toLowerCase() %>.findMany();
+    const items = await this.prisma.<%= entity.name.toLowerCase() %>.findMany();
+    <% if (Object.keys(resolvers).length > 0) { %>
+    return Promise.all(items.map(item => this._addVirtualFields(item)));
+    <% } else { %>
+    return items;
+    <% } %>
   }
 
   async findOne(id: string): Promise<<%= entity.name %> | null> {
-    return this.prisma.<%= entity.name.toLowerCase() %>.findUnique({ where: { id } });
+    const item = await this.prisma.<%= entity.name.toLowerCase() %>.findUnique({ where: { id } });
+    <% if (Object.keys(resolvers).length > 0) { %>
+    if (item) {
+      return this._addVirtualFields(item);
+    }
+    <% } %>
+    return item;
   }
 
   async create(data: Omit<<%= entity.name %>, 'id' | 'createdAt' | 'updatedAt'>): Promise<<%= entity.name %>> {

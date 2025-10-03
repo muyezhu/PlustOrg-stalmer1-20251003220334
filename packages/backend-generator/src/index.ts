@@ -76,29 +76,66 @@ export async function generateBackend(app: IApp, outDir: string, verbose: boolea
   fs.mkdirSync(path.join(outDir, 'src'), { recursive: true });
 
   for (const entity of entities) {
-    const entityDir = path.join(outDir, 'src', entity.name.toLowerCase());
+    const entityNameLower = entity.name.toLowerCase();
+    const entityDir = path.join(outDir, 'src', entityNameLower);
     fs.mkdirSync(entityDir, { recursive: true });
+
+    const virtualFields = entity.fields.filter(f => f.virtual);
+    const resolvers: Record<string, { functionName: string, importPath: string }> = {};
+
+    if (virtualFields.length > 0) {
+      for (const field of virtualFields) {
+        if (field.virtual) {
+          const [fileName, functionName] = field.virtual.from.split('#');
+          const resolverDir = path.join(outDir, 'src', 'server', entityNameLower);
+          const resolverFilePath = path.join(resolverDir, fileName);
+
+          // Create resolver file if it doesn't exist
+          if (!fs.existsSync(resolverFilePath)) {
+            fs.mkdirSync(resolverDir, { recursive: true });
+            const placeholderContent = `// This file is safe to edit. It will not be overwritten.
+import { ${entity.name} } from '@prisma/client';
+
+// TODO: Implement your resolver logic for ${functionName}
+export function ${functionName}(entity: ${entity.name}): any {
+  // Example: return \`\${entity.firstName} \${entity.lastName}\`;
+  return null;
+}
+`;
+            fs.writeFileSync(resolverFilePath, placeholderContent);
+            if (verbose) console.log(`Generated placeholder resolver: ${resolverFilePath}`);
+          }
+          
+          // Note: The import path needs to be relative from the generated service file
+          const importPath = path.relative(entityDir, resolverDir).replace(/\\/g, '/');
+          resolvers[field.name] = {
+            functionName,
+            importPath: `${importPath}/${fileName.replace('.ts', '')}`,
+          };
+        }
+      }
+    }
 
     const moduleContent = ejs.render(moduleTemplate, { entity });
     fs.writeFileSync(
-      path.join(entityDir, `${entity.name.toLowerCase()}.module.ts`),
+      path.join(entityDir, `${entityNameLower}.module.ts`),
       moduleContent
     );
-    if (verbose) console.log(`Generated ${entity.name.toLowerCase()}.module.ts`);
+    if (verbose) console.log(`Generated ${entityNameLower}.module.ts`);
 
     const controllerContent = ejs.render(controllerTemplate, { entity, rbac, permissions, authProvider });
     fs.writeFileSync(
-      path.join(entityDir, `${entity.name.toLowerCase()}.controller.ts`),
+      path.join(entityDir, `${entityNameLower}.controller.ts`),
       controllerContent
     );
-    if (verbose) console.log(`Generated ${entity.name.toLowerCase()}.controller.ts`);
+    if (verbose) console.log(`Generated ${entityNameLower}.controller.ts`);
 
-    const serviceContent = ejs.render(serviceTemplate, { entity });
+    const serviceContent = ejs.render(serviceTemplate, { entity, resolvers, entityName: entity.name });
     fs.writeFileSync(
-      path.join(entityDir, `${entity.name.toLowerCase()}.service.ts`),
+      path.join(entityDir, `${entityNameLower}.service.ts`),
       serviceContent
     );
-    if (verbose) console.log(`Generated ${entity.name.toLowerCase()}.service.ts`);
+    if (verbose) console.log(`Generated ${entityNameLower}.service.ts`);
   }
   
   // Generate auth services
