@@ -2,6 +2,7 @@
 entity User {
   name: String
   email: String unique
+  displayName: String @virtual(from: "user.resolvers.ts#getDisplayName")
 }
 
 entity Post {

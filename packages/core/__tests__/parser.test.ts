@@ -19,6 +19,7 @@ entity User {
   email: String unique
   password: Password
   role: UserRole default(VIEWER)
+  fullName: String @virtual(from: "user.resolvers.ts#getFullName")
   posts: Post[] @relation(name: "UserPosts")
 }
 
@@ -69,7 +70,7 @@ describe('DSL Parser', () => {
     expect(user).toBeDefined();
     if (!user) return;
 
-    expect(user.fields).toHaveLength(4);
+    expect(user.fields).toHaveLength(5);
     expect(user.relations).toHaveLength(1);
     const emailField = user.fields.find(f => f.name === 'email');
     expect(emailField).toBeDefined();
@@ -80,6 +81,16 @@ describe('DSL Parser', () => {
     expect(passwordField).toBeDefined();
     if (!passwordField) return;
     expect(passwordField.isPassword).toBe(true);
+
+    const fullNameField = user.fields.find(f => f.name === 'fullName');
+    expect(fullNameField).toBeDefined();
+    if (!fullNameField) return;
+    expect(fullNameField.isVirtual).toBe(true);
+    expect(fullNameField.virtual).toEqual({
+      from: 'user.resolvers.ts#getFullName',
+      filePath: 'user.resolvers.ts',
+      exportName: 'getFullName',
+    });
   });
 
   it('should parse pages correctly', () => {

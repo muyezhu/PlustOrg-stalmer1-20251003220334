@@ -31,10 +31,27 @@ export interface IRField {
   isLongText?: boolean; // For Text type
   isDecimal?: boolean; // For Decimal type
   isDateOnly?: boolean; // For Date-only type
+  isVirtual?: boolean;
+  virtual?: IRVirtualField;
   // Validation properties
   min?: number;
   max?: number;
   pattern?: string;
+}
+
+export interface IRVirtualField {
+  /**
+   * Raw "from" string provided in the DSL, e.g. "user.resolvers.ts#getFullName"
+   */
+  from: string;
+  /**
+   * Resolver file relative to the entity's server directory
+   */
+  filePath: string;
+  /**
+   * Exported resolver function name
+   */
+  exportName: string;
 }
 
 export interface IRRelation {

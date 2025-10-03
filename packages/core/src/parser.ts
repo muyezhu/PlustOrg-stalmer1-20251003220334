@@ -233,6 +233,26 @@ function parseEntity(lines: string[], startIndex: number, name: string, filePath
         field.isDateOnly = true;
       }
       
+      const virtualMatch = cleaned.match(/@virtual\(from:\s*"([^"]+)"\)/);
+      if (virtualMatch) {
+        const from = virtualMatch[1];
+        const [resolverFilePath, exportName] = from.split('#');
+        if (!resolverFilePath || !exportName) {
+          throwParsingError(
+            `Invalid @virtual directive for field '${fieldName}' in entity '${name}'. Expected format @virtual(from: "file#export")`,
+            filePath,
+            lines,
+            i
+          );
+        }
+        field.isVirtual = true;
+        field.virtual = {
+          from,
+          filePath: resolverFilePath,
+          exportName
+        };
+      }
+
       const defaultMatch = cleaned.match(/default\((.*?)\)/);
       if (defaultMatch) {
         try {

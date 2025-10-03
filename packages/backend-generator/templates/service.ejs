@@ -1,47 +1,67 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 <% const hasPasswordField = entity.fields.some(f => f.isPassword); %>
+<% const hasVirtualFields = virtualFields && virtualFields.length > 0; %>
 <% if (hasPasswordField) { %>import * as bcrypt from 'bcrypt';<% } %>
 import { <%= entity.name %> } from '@prisma/client';
+<% if (resolverImports && resolverImports.length > 0) { resolverImports.forEach(({ importPath, functions }) => { %>
+import { <%= functions.join(', ') %> } from '<%= importPath %>';
+<% }); } %>
+
+type <%= entity.name %>WithVirtualFields = <%= entity.name %><% if (hasVirtualFields) { %> & {
+<% virtualFields.forEach(field => { %>  <%= field.name %>: Awaited<ReturnType<typeof <%= field.virtual.exportName %>>>;
+<% }); %>}<% } %>;
 
 @Injectable()
 export class <%= entity.name %>Service {
   constructor(private readonly prisma: PrismaService) {}
 
-  async findAll(): Promise<<%= entity.name %>[]> {
-    return this.prisma.<%= entity.name.toLowerCase() %>.findMany();
+  private async resolveVirtualFields(record: <%= entity.name %>): Promise<<%= entity.name %>WithVirtualFields> {
+<% if (hasVirtualFields) { %>    return {
+      ...record,
+<% virtualFields.forEach(field => { %>      <%= field.name %>: await <%= field.virtual.exportName %>(record),
+<% }); %>    };
+<% } else { %>    return record;
+<% } %>  }
+
+  private async resolveOptionalVirtualFields(record: <%= entity.name %> | null): Promise<<%= entity.name %>WithVirtualFields | null> {
+    if (!record) {
+      return null;
+    }
+    return this.resolveVirtualFields(record);
   }
 
-  async findOne(id: string): Promise<<%= entity.name %> | null> {
-    return this.prisma.<%= entity.name.toLowerCase() %>.findUnique({ where: { id } });
+  async findAll(): Promise<<%= entity.name %>WithVirtualFields[]> {
+    const records = await this.prisma.<%= entity.name.toLowerCase() %>.findMany();
+    return Promise.all(records.map(record => this.resolveVirtualFields(record)));
   }
 
-  async create(data: Omit<<%= entity.name %>, 'id' | 'createdAt' | 'updatedAt'>): Promise<<%= entity.name %>> {
-    <% for (const field of entity.fields) { %>
-      <% if (field.isPassword) { %>
-    if (data.<%= field.name %>) {
+  async findOne(id: string): Promise<<%= entity.name %>WithVirtualFields | null> {
+    const record = await this.prisma.<%= entity.name.toLowerCase() %>.findUnique({ where: { id } });
+    return this.resolveOptionalVirtualFields(record);
+  }
+
+  async create(data: Omit<<%= entity.name %>, 'id' | 'createdAt' | 'updatedAt'>): Promise<<%= entity.name %>WithVirtualFields> {
+<% for (const field of entity.fields) { if (field.isPassword) { %>    if (data.<%= field.name %>) {
       data.<%= field.name %> = await bcrypt.hash(data.<%= field.name %>, 10);
     }
-      <% } %>
-    <% } %>
-    return this.prisma.<%= entity.name.toLowerCase() %>.create({ data });
+<% } } %>    const created = await this.prisma.<%= entity.name.toLowerCase() %>.create({ data });
+    return this.resolveVirtualFields(created);
   }
 
-  async update(id: string, data: Partial<Omit<<%= entity.name %>, 'id' | 'createdAt' | 'updatedAt'>>): Promise<<%= entity.name %>> {
-    <% for (const field of entity.fields) { %>
-      <% if (field.isPassword) { %>
-    if (data.<%= field.name %>) {
+  async update(id: string, data: Partial<Omit<<%= entity.name %>, 'id' | 'createdAt' | 'updatedAt'>>): Promise<<%= entity.name %>WithVirtualFields> {
+<% for (const field of entity.fields) { if (field.isPassword) { %>    if (data.<%= field.name %>) {
       data.<%= field.name %> = await bcrypt.hash(data.<%= field.name %>, 10);
     }
-      <% } %>
-    <% } %>
-    return this.prisma.<%= entity.name.toLowerCase() %>.update({
+<% } } %>    const updated = await this.prisma.<%= entity.name.toLowerCase() %>.update({
       where: { id },
       data,
     });
+    return this.resolveVirtualFields(updated);
   }
 
-  async remove(id: string): Promise<<%= entity.name %>> {
-    return this.prisma.<%= entity.name.toLowerCase() %>.delete({ where: { id } });
+  async remove(id: string): Promise<<%= entity.name %>WithVirtualFields> {
+    const removed = await this.prisma.<%= entity.name.toLowerCase() %>.delete({ where: { id } });
+    return this.resolveVirtualFields(removed);
   }
 }
