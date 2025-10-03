@@ -118,3 +118,56 @@ describe('DSL Parser', () => {
     expect(app.config.enums.UserRole).toEqual(['ADMIN', 'EDITOR', 'VIEWER']);
   });
 });
+
+describe('parseDSL - Virtual Fields', () => {
+  it('should parse virtual fields with @virtual attribute', () => {
+    const dslWithVirtual = `
+entity User {
+  firstName: String
+  lastName: String
+  fullName: String @virtual(from: "user.resolvers.ts#getFullName")
+  age: Int
+  ageInMonths: Int @virtual(from: "user.resolvers.ts#calculateAgeInMonths")
+}`;
+    
+    const app = parseDSL(dslWithVirtual);
+    const userEntity = app.entities[0];
+    
+    expect(userEntity.name).toBe('User');
+    expect(userEntity.fields.length).toBe(6); // Including id field
+    
+    const fullNameField = userEntity.fields.find(f => f.name === 'fullName');
+    expect(fullNameField).toBeDefined();
+    expect(fullNameField?.isVirtual).toBe(true);
+    expect(fullNameField?.virtualFrom).toBe('user.resolvers.ts#getFullName');
+    expect(fullNameField?.type).toBe('String');
+    
+    const ageInMonthsField = userEntity.fields.find(f => f.name === 'ageInMonths');
+    expect(ageInMonthsField).toBeDefined();
+    expect(ageInMonthsField?.isVirtual).toBe(true);
+    expect(ageInMonthsField?.virtualFrom).toBe('user.resolvers.ts#calculateAgeInMonths');
+    expect(ageInMonthsField?.type).toBe('Int');
+    
+    // Regular fields should not have virtual properties
+    const firstNameField = userEntity.fields.find(f => f.name === 'firstName');
+    expect(firstNameField?.isVirtual).toBeUndefined();
+    expect(firstNameField?.virtualFrom).toBeUndefined();
+  });
+
+  it('should parse virtual fields with default function names', () => {
+    const dslWithVirtual = `
+entity Product {
+  price: Float
+  tax: Float
+  totalPrice: Float @virtual(from: "product.resolvers.ts")
+}`;
+    
+    const app = parseDSL(dslWithVirtual);
+    const productEntity = app.entities[0];
+    
+    const totalPriceField = productEntity.fields.find(f => f.name === 'totalPrice');
+    expect(totalPriceField).toBeDefined();
+    expect(totalPriceField?.isVirtual).toBe(true);
+    expect(totalPriceField?.virtualFrom).toBe('product.resolvers.ts');
+  });
+});

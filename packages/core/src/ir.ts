@@ -31,6 +31,9 @@ export interface IRField {
   isLongText?: boolean; // For Text type
   isDecimal?: boolean; // For Decimal type
   isDateOnly?: boolean; // For Date-only type
+  // Virtual field properties
+  isVirtual?: boolean;
+  virtualFrom?: string; // e.g. "user.resolvers.ts#getFullName"
   // Validation properties
   min?: number;
   max?: number;

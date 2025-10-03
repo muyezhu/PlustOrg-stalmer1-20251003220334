@@ -58,8 +58,65 @@ entity User {
 | `optional`      | The field can be null. All fields are required by default.               | `middleName: String optional`  |
 | `default(...)`  | Sets a default value.                                                    | `retries: Int default(0)`      |
 | `readonly`      | The field cannot be updated via generated forms/APIs.                    | `createdAt: DateTime readonly` |
+| `@virtual(from: "...")` | Marks the field as a calculated field resolved by custom code.     | `fullName: String @virtual(from: "user.resolvers.ts#getFullName")` |
 
-### 3.4. Relationships
+### 3.4. Virtual Fields
+
+Virtual fields are calculated/computed fields that are not stored in the database but are resolved at runtime using custom TypeScript functions. This provides a type-safe "escape hatch" for complex, application-level logic.
+
+#### Example
+
+```dsl
+entity User {
+  firstName: String
+  lastName: String
+  fullName: String @virtual(from: "user.resolvers.ts#getFullName")
+  birthDate: Date
+  age: Int @virtual(from: "user.resolvers.ts#calculateAge")
+}
+```
+
+The `@virtual` attribute takes a `from` parameter with the format: `"filename#functionName"`. If the function name is omitted, a default name is generated based on the field name (e.g., `getFullName` for a field named `fullName`).
+
+#### Generated Resolver File
+
+When the generator encounters virtual fields, it creates a resolver file (e.g., `src/server/user/user.resolvers.ts`) with placeholder functions:
+
+```typescript
+// This file is safe from being overwritten
+// Add your resolver functions here
+
+import { User } from '@prisma/client';
+
+/**
+ * Resolver for virtual field 'fullName'
+ * @param user - The User entity
+ * @returns The computed value for fullName
+ */
+export function getFullName(user: User): string {
+  return `${user.firstName} ${user.lastName}`.trim();
+}
+
+/**
+ * Resolver for virtual field 'age'
+ * @param user - The User entity
+ * @returns The computed value for age
+ */
+export function calculateAge(user: User): number {
+  // TODO: Implement your logic here
+  throw new Error('Resolver not implemented for field age');
+}
+```
+
+#### Key Features
+
+1. **Type Safety**: Resolver functions are strongly typed with entity types from Prisma.
+2. **No Database Storage**: Virtual fields are excluded from the Prisma schema and database.
+3. **Automatic Resolution**: The generated service automatically calls resolver functions when returning data.
+4. **Safe from Overwrites**: Resolver files are never overwritten once created, preserving your custom logic.
+5. **API Integration**: Virtual fields are included in API responses alongside regular fields.
+
+### 3.5. Relationships
 
 Relationships define how entities connect to each other.
 

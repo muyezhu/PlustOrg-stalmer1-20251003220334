@@ -32,9 +32,11 @@ export function generatePrismaSchema(entities: IREntity[], dbType: 'sqlite' | 'p
   for (const entity of entities) {
     schema += `model ${entity.name} {\n`;
     
-    // Process regular fields
+    // Process regular fields (skip virtual fields)
     for (const field of entity.fields || []) {
-      schema += `  ${generateFieldDefinition(field)}\n`;
+      if (!field.isVirtual) {
+        schema += `  ${generateFieldDefinition(field)}\n`;
+      }
     }
     
     // Process relations

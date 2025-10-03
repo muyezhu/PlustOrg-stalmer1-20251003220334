@@ -3,17 +3,62 @@ import { PrismaService } from '../prisma/prisma.service';
 <% const hasPasswordField = entity.fields.some(f => f.isPassword); %>
 <% if (hasPasswordField) { %>import * as bcrypt from 'bcrypt';<% } %>
 import { <%= entity.name %> } from '@prisma/client';
+<% const virtualFields = entity.fields.filter(f => f.isVirtual); %>
+<% if (virtualFields.length > 0) { %>
+// Import resolver functions for virtual fields
+<% for (const field of virtualFields) { %>
+<% if (field.virtualFrom) { %>
+<% const [fileName, functionName] = field.virtualFrom.split('#'); %>
+<% const resolverFunctionName = functionName || `get${field.name.charAt(0).toUpperCase() + field.name.slice(1)}`; %>
+import { <%= resolverFunctionName %> } from './<%= fileName.replace('.ts', '') %>';
+<% } %>
+<% } %>
+<% } %>
 
 @Injectable()
 export class <%= entity.name %>Service {
   constructor(private readonly prisma: PrismaService) {}
 
+<% if (virtualFields.length > 0) { %>
+  /**
+   * Resolves virtual fields for a single entity
+   */
+  private resolveVirtualFields(entity: <%= entity.name %>): <%= entity.name %> & Record<string, any> {
+    const resolved = { ...entity } as any;
+    <% for (const field of virtualFields) { %>
+    <% if (field.virtualFrom) { %>
+    <% const [, functionName] = field.virtualFrom.split('#'); %>
+    <% const resolverFunctionName = functionName || `get${field.name.charAt(0).toUpperCase() + field.name.slice(1)}`; %>
+    resolved.<%= field.name %> = <%= resolverFunctionName %>(entity);
+    <% } %>
+    <% } %>
+    return resolved;
+  }
+
+  /**
+   * Resolves virtual fields for an array of entities
+   */
+  private resolveVirtualFieldsArray(entities: <%= entity.name %>[]): (<%= entity.name %> & Record<string, any>)[] {
+    return entities.map(entity => this.resolveVirtualFields(entity));
+  }
+<% } %>
+
   async findAll(): Promise<<%= entity.name %>[]> {
-    return this.prisma.<%= entity.name.toLowerCase() %>.findMany();
+    const entities = await this.prisma.<%= entity.name.toLowerCase() %>.findMany();
+    <% if (virtualFields.length > 0) { %>
+    return this.resolveVirtualFieldsArray(entities);
+    <% } else { %>
+    return entities;
+    <% } %>
   }
 
   async findOne(id: string): Promise<<%= entity.name %> | null> {
-    return this.prisma.<%= entity.name.toLowerCase() %>.findUnique({ where: { id } });
+    const entity = await this.prisma.<%= entity.name.toLowerCase() %>.findUnique({ where: { id } });
+    <% if (virtualFields.length > 0) { %>
+    return entity ? this.resolveVirtualFields(entity) : null;
+    <% } else { %>
+    return entity;
+    <% } %>
   }
 
   async create(data: Omit<<%= entity.name %>, 'id' | 'createdAt' | 'updatedAt'>): Promise<<%= entity.name %>> {
@@ -24,7 +69,12 @@ export class <%= entity.name %>Service {
     }
       <% } %>
     <% } %>
-    return this.prisma.<%= entity.name.toLowerCase() %>.create({ data });
+    const created = await this.prisma.<%= entity.name.toLowerCase() %>.create({ data });
+    <% if (virtualFields.length > 0) { %>
+    return this.resolveVirtualFields(created);
+    <% } else { %>
+    return created;
+    <% } %>
   }
 
   async update(id: string, data: Partial<Omit<<%= entity.name %>, 'id' | 'createdAt' | 'updatedAt'>>): Promise<<%= entity.name %>> {
@@ -35,10 +85,15 @@ export class <%= entity.name %>Service {
     }
       <% } %>
     <% } %>
-    return this.prisma.<%= entity.name.toLowerCase() %>.update({
+    const updated = await this.prisma.<%= entity.name.toLowerCase() %>.update({
       where: { id },
       data,
     });
+    <% if (virtualFields.length > 0) { %>
+    return this.resolveVirtualFields(updated);
+    <% } else { %>
+    return updated;
+    <% } %>
   }
 
   async remove(id: string): Promise<<%= entity.name %>> {

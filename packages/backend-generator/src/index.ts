@@ -1,5 +1,5 @@
 import * as ejs from 'ejs';
-import { IApp, IRPage } from '@stalmer1/core';
+import { IApp, IRPage, IREntity } from '@stalmer1/core';
 import { generatePrismaSchema } from './prisma';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -40,6 +40,82 @@ function addDependencyToPackageJson(outDir: string, packageName: string, version
 
 // Re-export generateDockerFiles function
 export { generateDockerFiles } from './docker';
+
+/**
+ * Generates resolver files for entities with virtual fields
+ * @param entity - The entity to generate resolvers for
+ * @param outDir - The output directory
+ * @param verbose - Whether to output verbose logs
+ */
+function generateResolverFile(entity: IREntity, outDir: string, verbose: boolean = false): void {
+  const virtualFields = entity.fields.filter(f => f.isVirtual);
+  if (virtualFields.length === 0) return;
+
+  const entityDir = path.join(outDir, 'src', entity.name.toLowerCase());
+  const resolverPath = path.join(entityDir, `${entity.name.toLowerCase()}.resolvers.ts`);
+  
+  // Check if resolver file already exists
+  if (fs.existsSync(resolverPath)) {
+    if (verbose) console.log(`Resolver file already exists: ${resolverPath}`);
+    return;
+  }
+
+  // Generate resolver file content
+  let resolverContent = `// This file is safe from being overwritten\n`;
+  resolverContent += `// Add your resolver functions here\n\n`;
+  resolverContent += `import { ${entity.name} } from '@prisma/client';\n\n`;
+
+  for (const field of virtualFields) {
+    if (field.virtualFrom) {
+      const [, functionName] = field.virtualFrom.split('#');
+      const resolverFunctionName = functionName || `get${field.name.charAt(0).toUpperCase() + field.name.slice(1)}`;
+      
+      resolverContent += `/**\n`;
+      resolverContent += ` * Resolver for virtual field '${field.name}'\n`;
+      resolverContent += ` * @param ${entity.name.toLowerCase()} - The ${entity.name} entity\n`;
+      resolverContent += ` * @returns The computed value for ${field.name}\n`;
+      resolverContent += ` */\n`;
+      resolverContent += `export function ${resolverFunctionName}(${entity.name.toLowerCase()}: ${entity.name}): ${mapFieldTypeToTS(field.type)} {\n`;
+      resolverContent += `  // TODO: Implement your logic here\n`;
+      
+      // Add example implementation based on common patterns
+      if (field.name === 'fullName' && entity.fields.some(f => f.name === 'firstName') && entity.fields.some(f => f.name === 'lastName')) {
+        resolverContent += `  return \`\${${entity.name.toLowerCase()}.firstName} \${${entity.name.toLowerCase()}.lastName}\`.trim();\n`;
+      } else {
+        resolverContent += `  throw new Error('Resolver not implemented for field ${field.name}');\n`;
+      }
+      
+      resolverContent += `}\n\n`;
+    }
+  }
+
+  fs.writeFileSync(resolverPath, resolverContent);
+  if (verbose) console.log(`Generated resolver file: ${resolverPath}`);
+}
+
+/**
+ * Maps DSL field types to TypeScript types
+ * @param fieldType - The DSL field type
+ * @returns The corresponding TypeScript type
+ */
+function mapFieldTypeToTS(fieldType: string): string {
+  const typeMap: Record<string, string> = {
+    'String': 'string',
+    'Text': 'string',
+    'Int': 'number',
+    'Float': 'number',
+    'Decimal': 'number',
+    'Boolean': 'boolean',
+    'DateTime': 'Date',
+    'Date': 'Date',
+    'UUID': 'string',
+    'JSON': 'any',
+    'Json': 'any',
+    'Password': 'string'
+  };
+  
+  return typeMap[fieldType] || fieldType;
+}
 
 export async function generateBackend(app: IApp, outDir: string, verbose: boolean = false) {
   // Get database type from app config or default to sqlite
@@ -99,6 +175,9 @@ export async function generateBackend(app: IApp, outDir: string, verbose: boolea
       serviceContent
     );
     if (verbose) console.log(`Generated ${entity.name.toLowerCase()}.service.ts`);
+    
+    // Generate resolver file if entity has virtual fields
+    generateResolverFile(entity, outDir, verbose);
   }
   
   // Generate auth services

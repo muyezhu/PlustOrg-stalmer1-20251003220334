@@ -82,7 +82,72 @@ stalmer1 serve
 
 This will start the development server, and you can view your application at `http://localhost:3000`.
 
-## Step 6: Deploy the Application
+## Step 6: Using Virtual Fields (Advanced)
+
+Virtual fields allow you to add calculated properties to your entities without storing them in the database. Let's enhance our blog example with some virtual fields:
+
+```dsl
+entity User {
+  id: UUID primaryKey
+  email: String unique
+  password: Password
+  firstName: String
+  lastName: String
+  fullName: String @virtual(from: "user.resolvers.ts#getFullName")
+  posts: Post[] @relation(name: "UserPosts")
+  postCount: Int @virtual(from: "user.resolvers.ts#getPostCount")
+}
+
+entity Post {
+  id: UUID primaryKey
+  title: String
+  content: Text
+  author: User @relation(name: "UserPosts")
+  createdAt: DateTime readonly
+  preview: String @virtual(from: "post.resolvers.ts#generatePreview")
+  readingTime: Int @virtual(from: "post.resolvers.ts#calculateReadingTime")
+}
+```
+
+After regenerating the code, you'll find resolver files created in your backend:
+
+**src/server/user/user.resolvers.ts:**
+```typescript
+import { User } from '@prisma/client';
+
+export function getFullName(user: User): string {
+  return `${user.firstName} ${user.lastName}`.trim();
+}
+
+export function getPostCount(user: User): number {
+  // In a real app, you'd query the database here
+  // For now, return a placeholder
+  return 0;
+}
+```
+
+**src/server/post/post.resolvers.ts:**
+```typescript
+import { Post } from '@prisma/client';
+
+export function generatePreview(post: Post): string {
+  const maxLength = 150;
+  if (post.content.length <= maxLength) {
+    return post.content;
+  }
+  return post.content.substring(0, maxLength) + '...';
+}
+
+export function calculateReadingTime(post: Post): number {
+  const wordsPerMinute = 200;
+  const wordCount = post.content.split(/\s+/).length;
+  return Math.ceil(wordCount / wordsPerMinute);
+}
+```
+
+These virtual fields will be automatically included in API responses and can be used in your frontend just like regular fields.
+
+## Step 7: Deploy the Application
 
 Stalmer1 makes deployment easy. To deploy your application using Docker, simply run:
 

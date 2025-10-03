@@ -233,6 +233,13 @@ function parseEntity(lines: string[], startIndex: number, name: string, filePath
         field.isDateOnly = true;
       }
       
+      // Parse @virtual attribute
+      const virtualMatch = cleaned.match(/@virtual\(from:\s*"([^"]+)"\)/);
+      if (virtualMatch) {
+        field.isVirtual = true;
+        field.virtualFrom = virtualMatch[1];
+      }
+      
       const defaultMatch = cleaned.match(/default\((.*?)\)/);
       if (defaultMatch) {
         try {
