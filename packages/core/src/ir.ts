@@ -35,6 +35,9 @@ export interface IRField {
   min?: number;
   max?: number;
   pattern?: string;
+  virtual?: {
+    from: string;
+  };
 }
 
 export interface IRRelation {

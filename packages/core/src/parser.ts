@@ -260,6 +260,11 @@ function parseEntity(lines: string[], startIndex: number, name: string, filePath
         if (patternMatch) field.pattern = patternMatch[1];
       }
 
+      const virtualMatch = cleaned.match(/@virtual\(from:\s*"([^"]+)"\)/);
+      if (virtualMatch) {
+        field.virtual = { from: virtualMatch[1] };
+      }
+
       entity.fields.push(field);
     }
     i++;
